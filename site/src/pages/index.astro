@@ -1,0 +1,382 @@
+---
+import PixelLogo from "@rinci/brand/astro/PixelLogo.astro"
+import { Image } from "astro:assets"
+import shot from "../assets/window.png"
+import {
+  glance,
+  hero,
+  limits,
+  openSource,
+  requirements,
+  security,
+  site,
+  vpns,
+} from "../content/site"
+import Base from "../layouts/Base.astro"
+import { published } from "../lib/release"
+
+const { source, release } = await published(site.repo)
+const github = `https://github.com/${site.repo}`
+const mailto = `mailto:${site.email}`
+// Nothing calls the code open while reading it takes a sign-in.
+const facts = source ? [...hero.facts, openSource.license] : hero.facts
+const trusted = source ? [...security, openSource] : security
+
+const button =
+  "pixel-type inline-block bg-paper px-6 py-3.5 text-[12px] text-ink transition-transform duration-150 hover:bg-signal active:translate-y-px"
+const heading = "reveal text-[28px] leading-tight font-medium tracking-tight md:text-[36px]"
+/**
+ * A pixel label on the left, what it is about on the right. The cells may
+ * shrink below their content, so a long command scrolls inside its own box
+ * instead of widening the page.
+ */
+const row = "grid gap-x-10 gap-y-3 py-8 *:min-w-0 md:grid-cols-[10rem_1fr] md:py-9"
+const code =
+  "mt-4 overflow-x-auto border border-line bg-ink-2 px-4 py-3 font-mono text-[12.5px] leading-relaxed text-paper"
+/**
+ * Compares gate.exe with its line in SHA256SUMS.txt. Two lines so it fits the
+ * column; PowerShell reads on past a line that ends in an operator.
+ */
+const verify = `(Get-FileHash .\\gate.exe).Hash -eq
+  ((Select-String ' gate\\.exe$' .\\SHA256SUMS.txt).Line -split ' ')[0]`
+---
+
+<Base release={release} openSource={source}>
+  <header class="border-b border-line">
+    <div class="page flex items-center justify-between py-4">
+      <a href="/" class="flex items-center gap-3" aria-label={site.name}>
+        <PixelLogo mark width={20} label="" />
+        <span class="pixel-type text-[12px]">Gate</span>
+      </a>
+      <nav aria-label="On this page" class="flex gap-5 text-[13px] text-dim sm:gap-7">
+        <a href="#install" class="transition-colors duration-200 hover:text-paper">Install</a>
+        <a href="#security" class="transition-colors duration-200 hover:text-paper">Security</a>
+        <a href="#limits" class="transition-colors duration-200 hover:text-paper">Limits</a>
+        {
+          source && (
+            <a href={github} class="transition-colors duration-200 hover:text-paper">
+              Source
+            </a>
+          )
+        }
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero: set left, unlike rin.ci's centred title page, because this page
+         is a manual for one program and reads top to bottom from one edge.
+         The window itself is the picture, standing on the section's bottom
+         rule. -->
+    <section class="border-b border-line">
+      <div class="page pt-20 md:pt-28">
+        <h1
+          class="brand-in max-w-[15ch] text-[34px] leading-[1.04] font-medium tracking-tight text-balance sm:text-[46px] md:text-[60px]"
+        >
+          {hero.title}
+        </h1>
+        <p class="brand-in mt-6 max-w-[50ch] text-[16px] leading-relaxed text-dim [--brand-delay:200ms]">
+          {hero.description}
+        </p>
+
+        <div class="brand-in mt-9 flex flex-wrap items-center gap-x-7 gap-y-4 [--brand-delay:280ms]">
+          {
+            release ? (
+              <a href={release.exe} class={button} data-scramble>
+                Download gate.exe
+              </a>
+            ) : (
+              <p class="pixel-type border border-line px-6 py-3.5 text-[12px] text-dim">
+                Not released yet
+              </p>
+            )
+          }
+          <a href="#install" class="inline-link text-[14px]">How to install</a>
+        </div>
+        <ul
+          class="brand-in mt-6 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[12px] text-dim [--brand-delay:360ms]"
+        >
+          {release && <li class="text-paper">{release.tag}</li>}
+          {facts.map((fact) => <li>{fact}</li>)}
+        </ul>
+
+        <figure class="brand-in mt-16 border border-b-0 border-line bg-ink-2 md:mt-20 [--brand-delay:440ms]">
+          <figcaption
+            class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-line px-4 py-2.5 font-mono text-[11px] text-dim"
+          >
+            <span>The window</span>
+            <span>Drawn by the app's own renderer, with sample profiles</span>
+          </figcaption>
+          <Image
+            src={shot}
+            alt="The Rinci Gate window. A headline reads “Internet goes through a VPN”. Under it, five profiles are grouped by WARP, WireGuard and Tailscale, each with a Connect or Disconnect button. A Security panel on the right lists checks of the internet route, IPv6, DNS and the signature of each VPN app."
+            widths={[640, 960, 1280, shot.width]}
+            sizes="(min-width: 64rem) 958px, calc(100vw - 2.5rem)"
+            quality={90}
+            loading="eager"
+            fetchpriority="high"
+            class="block h-auto w-full"
+          />
+        </figure>
+      </div>
+    </section>
+
+    <!-- What it drives: one hairline row per VPN, each ending in how Gate
+         reaches it and when Windows will ask for an administrator. -->
+    <section class="border-b border-line">
+      <div class="page py-24 md:py-28">
+        <h2 class:list={[heading, "max-w-[20ch]"]}>It drives the VPN apps you already have.</h2>
+        <p class="reveal mt-5 max-w-[54ch] text-[15px] leading-relaxed text-dim">
+          Gate does not replace them. It uses their own command lines and Windows services, and stores
+          none of their keys or passwords.
+        </p>
+
+        <div class="mt-12">
+          {
+            vpns.map((vpn, index) => (
+              <article class:list={["reveal", row, index > 0 && "border-t border-line"]}>
+                <h3 class="pixel-type text-[13px] text-signal" data-scramble>
+                  {vpn.label}
+                </h3>
+                <div>
+                  <p class="max-w-[50ch] text-[17px] leading-snug md:text-[19px]">{vpn.description}</p>
+                  <ul class="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+                    {vpn.facts.map((fact) => (
+                      <li class="font-mono text-[12px] text-dim">{fact}</li>
+                    ))}
+                  </ul>
+                </div>
+              </article>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- Three things about the list itself, as a band: each is one sentence
+         and would not carry a section of its own. -->
+    <section class="border-b border-line bg-ink-2">
+      <div class="page grid gap-8 py-14 md:grid-cols-3 md:gap-10">
+        {
+          glance.map((item) => (
+            <div class="reveal">
+              <h3 class="text-[15px] font-medium">{item.title}</h3>
+              <p class="mt-1.5 text-[14px] leading-relaxed text-dim">{item.description}</p>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section id="install" class="scroll-mt-4 border-b border-line">
+      <div class="page py-24 md:py-28">
+        <h2 class={heading}>Install</h2>
+        <p class="reveal mt-5 max-w-[58ch] text-[15px] leading-relaxed text-dim">
+          {requirements.windows} Gate drives the VPN apps, it does not include them, so you also need
+          at least one of these installed:
+        </p>
+        <ul class="reveal mt-3 flex flex-wrap gap-x-6 gap-y-2 text-[15px]">
+          {
+            requirements.apps.map((app) => (
+              <li>
+                <a href={app.url} class="inline-link">{app.name}</a>
+              </li>
+            ))
+          }
+        </ul>
+
+        <ol class="mt-12">
+          <li class:list={["reveal", row]}>
+            <h3 class="pixel-type text-[13px] text-signal">
+              <span class="text-faint">1</span> Download
+            </h3>
+            <div class="max-w-[58ch] text-[16px] leading-relaxed">
+              {
+                release ? (
+                  <p>
+                    Get <a href={release.exe} class="inline-link">gate.exe</a> ({release.tag}). It is
+                    one file, with nothing to unpack.
+                    <a href={release.notes} class="inline-link">Release notes</a>.
+                  </p>
+                ) : (
+                  <p>
+                    There is no release to download yet. When there is, it will be one file,
+                    gate.exe, linked from this page.
+                  </p>
+                )
+              }
+            </div>
+          </li>
+          <li class:list={["reveal border-t border-line", row]}>
+            <h3 class="pixel-type text-[13px] text-signal">
+              <span class="text-faint">2</span> Open
+            </h3>
+            <div class="max-w-[58ch] text-[16px] leading-relaxed">
+              <p>
+                Gate has no code-signing certificate yet, so Windows may show “Windows protected your
+                PC”. Choose <span class="ui-name">More info</span>, then
+                <span class="ui-name">Run anyway</span>. To check the file first, see
+                <a href="#verify" class="inline-link">Verify</a>.
+              </p>
+            </div>
+          </li>
+          <li class:list={["reveal border-t border-line", row]}>
+            <h3 class="pixel-type text-[13px] text-signal">
+              <span class="text-faint">3</span> Keep
+            </h3>
+            <div class="max-w-[58ch] text-[16px] leading-relaxed">
+              <p>
+                It runs as it is. To keep it, press <span class="ui-name">Install</span> in the Security
+                panel and approve the administrator prompt. Gate copies itself to
+                <code class="font-mono text-[14px]">C:\Program Files\Rinci Gate</code>, adds a Start
+                menu shortcut, and reopens from there.
+              </p>
+              <p class="mt-3 text-[14px] text-dim">
+                Program Files on purpose: Gate sometimes starts itself as administrator, so its file must
+                be one that only an administrator can replace.
+              </p>
+            </div>
+          </li>
+        </ol>
+
+        <!-- What comes after the first run. Same rows, quieter labels: these
+             are reference, not steps. -->
+        <dl class="mt-6 border-t border-line">
+          <div id="verify" class:list={["reveal scroll-mt-4", row]}>
+            <dt class="pixel-type text-[13px] text-dim">Verify</dt>
+            <dd class="max-w-[58ch] text-[15px] leading-relaxed text-dim">
+              <p>
+                Save
+                {
+                  release ? (
+                    <a href={release.sums} class="inline-link">SHA256SUMS.txt</a>
+                  ) : (
+                    "SHA256SUMS.txt, published with every release,"
+                  )
+                }
+                next to gate.exe and run this in PowerShell in that folder. It prints
+                <span class="ui-name">True</span> when the file is the one that was released.
+              </p>
+              <pre class={code}><code>{verify}</code></pre>
+              <p class="mt-4">
+                That catches a damaged or swapped download; it still trusts the release page.
+                {
+                  source && (
+                    <>
+                      When the release notes list a{" "}
+                      <code class="font-mono text-[13px] text-paper">gh attestation verify</code> line,
+                      that one proves GitHub Actions built the file from the public code.
+                    </>
+                  )
+                }
+              </p>
+            </dd>
+          </div>
+          <div class:list={["reveal border-t border-line", row]}>
+            <dt class="pixel-type text-[13px] text-dim">Update</dt>
+            <dd class="max-w-[58ch] text-[15px] leading-relaxed text-dim">
+              Open a newer gate.exe and press <span class="ui-name">Install</span> again. Gate does not
+              check for updates by itself.
+            </dd>
+          </div>
+          <div class:list={["reveal border-t border-line", row]}>
+            <dt class="pixel-type text-[13px] text-dim">Uninstall</dt>
+            <dd class="max-w-[58ch] text-[15px] leading-relaxed text-dim">
+              Windows Settings, Apps, <span class="ui-name">Rinci Gate</span>, Uninstall. That also
+              takes back Gate's permission over WireGuard tunnels and deletes its settings. Your VPN apps
+              and profiles stay.
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="security" class="scroll-mt-4 border-b border-line">
+      <div class="page grid gap-x-16 gap-y-10 py-24 md:grid-cols-[17rem_1fr] md:py-28">
+        <div>
+          <h2 class={heading}>What it is trusted with.</h2>
+          <p class="reveal mt-5 text-[15px] leading-relaxed text-dim">
+            {
+              source ? (
+                <>
+                  The full model, with each of the six administrator steps, is in{" "}
+                  <a href={`${github}/blob/main/SECURITY.md`} class="inline-link">SECURITY.md</a>.
+                </>
+              ) : (
+                "Gate connects and disconnects VPNs that are already installed. This is what it takes to do that."
+              )
+            }
+          </p>
+          <p class="reveal mt-4 text-[15px] leading-relaxed text-dim">
+            Found a hole? Write to
+            <a href={`${mailto}?subject=security`} class="inline-link">{site.email}</a>
+            with “security” in the subject.
+          </p>
+        </div>
+        <dl>
+          {
+            trusted.map((item, index) => (
+              <div class:list={["reveal", index > 0 ? "border-t border-line py-7" : "pb-7"]}>
+                <dt class="text-[17px] font-medium">{item.title}</dt>
+                <dd class="mt-2 max-w-[56ch] text-[15px] leading-relaxed text-dim">
+                  {item.description}
+                </dd>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+    </section>
+
+    <section id="limits" class="scroll-mt-4 bg-ink-2">
+      <div class="page grid gap-x-16 gap-y-10 py-24 md:grid-cols-[17rem_1fr] md:py-28">
+        <div>
+          <h2 class={heading}>What it does not do.</h2>
+          <p class="reveal mt-5 text-[15px] leading-relaxed text-dim">
+            Read these before you rely on it.
+          </p>
+        </div>
+        <dl>
+          {
+            limits.map((item, index) => (
+              <div class:list={["reveal", index > 0 ? "border-t border-line py-7" : "pb-7"]}>
+                <dt class="text-[17px] font-medium">{item.title}</dt>
+                <dd class="mt-2 max-w-[56ch] text-[15px] leading-relaxed text-dim">
+                  {item.description}
+                </dd>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-line">
+    <div
+      class="page flex flex-col gap-3 py-8 text-[13px] text-faint sm:flex-row sm:items-center sm:justify-between"
+    >
+      <a href={site.studioUrl} class="pixel-type text-[11px] transition-colors duration-200 hover:text-paper">
+        {site.studio}
+      </a>
+      <div class="flex flex-wrap gap-x-6 gap-y-2">
+        {
+          source && (
+            <a href={github} class="transition-colors duration-200 hover:text-paper">
+              Source
+            </a>
+          )
+        }
+        <a href={mailto} class="transition-colors duration-200 hover:text-paper">{site.email}</a>
+      </div>
+    </div>
+  </footer>
+</Base>
+
+<script>
+  // Pixel labels decode through the ASCII glyphs when they scroll into view,
+  // and again on hover.
+  import { observeScramble } from "@rinci/brand"
+
+  observeScramble(document.querySelectorAll<HTMLElement>("[data-scramble]"))
+</script>

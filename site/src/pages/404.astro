@@ -1,0 +1,29 @@
+---
+import { site } from "../content/site"
+import Base from "../layouts/Base.astro"
+
+/**
+ * Without this file Cloudflare Pages answers every unmatched path with the
+ * home page and a 200, so a typo and a real page look identical to a visitor
+ * and to a crawler. Building it emits 404.html, which Pages serves with the
+ * right status.
+ */
+---
+
+<Base title={`Not found - ${site.name}`} description="That page does not exist." noindex>
+  <main class="page flex min-h-[100dvh] flex-col justify-center py-20">
+    <p class="pixel-type text-[12px] text-signal">404</p>
+    <h1 class="mt-5 max-w-[16ch] text-[32px] leading-[1.05] font-medium tracking-tight md:text-[44px]">
+      That page does not exist.
+    </h1>
+    <p class="mt-6 max-w-[44ch] text-[15px] leading-relaxed text-dim">
+      This site is one page. The link that brought you here may be wrong.
+    </p>
+    <a
+      href="/"
+      class="pixel-type mt-9 inline-block self-start bg-paper px-5 py-3.5 text-[12px] text-ink transition-transform duration-150 hover:bg-signal active:translate-y-px"
+    >
+      Back to {site.name}
+    </a>
+  </main>
+</Base>

@@ -1,0 +1,28 @@
+{
+  "name": "rinci-gate-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.2",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "shot": "bun scripts/shot.ts",
+    "deploy": "bun run build && wrangler pages deploy dist"
+  },
+  "dependencies": {
+    "@rinci/brand": "^0.1.0",
+    "astro": "^5.14.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "@tailwindcss/vite": "^4.1.14",
+    "@types/node": "^22",
+    "sharp": "^0.34.4",
+    "tailwindcss": "^4.1.14",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.42.0"
+  }
+}

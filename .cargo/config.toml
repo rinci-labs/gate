@@ -1,0 +1,4 @@
+# gate.exe is one file that runs on a clean Windows: the C runtime is linked in, so no Visual C++
+# redistributable is needed. Control Flow Guard is on because the same exe also runs elevated.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "control-flow-guard"]

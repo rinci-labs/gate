@@ -1,0 +1,65 @@
+[package]
+name = "gate"
+version = "0.1.0"
+edition = "2024"
+description = "One door for every VPN on Windows: WARP, WireGuard, Tailscale, and the built-in VPNs"
+license = "MIT"
+publish = false
+
+# Only official Microsoft crates from the windows-rs repo. Gate asks for administrator rights
+# now and then, so nothing else is allowed into the exe.
+[dependencies]
+# Vector2 for Direct2D points.
+windows-numerics = "0.3.1"
+
+[dependencies.windows]
+version = "0.62.2"
+features = [
+    # JSON printed by warp-cli and tailscale.
+    "Data_Json",
+    "Foundation_Collections",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    # Routing table and adapters, for the leak checks.
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    # The VPNs built into Windows.
+    "Win32_NetworkManagement_Rras",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    # Service access lists as SDDL text.
+    "Win32_Security_Authorization",
+    # Authenticode check of the VPN clients.
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    # Whether a path the elevated copy was handed is on a local disk.
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    # WireGuard tunnels are Windows services.
+    "Win32_System_Services",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

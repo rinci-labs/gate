@@ -1,0 +1,92 @@
+---
+import { site } from "../content/site"
+import type { Release } from "../lib/release"
+import geist from "@rinci/brand/fonts/Geist-Variable.woff2?url"
+import geistPixel from "@rinci/brand/fonts/GeistPixel-Square.woff2?url"
+import mark from "@rinci/brand/assets/logo-icon.svg?url"
+import "../styles/global.css"
+
+interface Props {
+  title?: string
+  description?: string
+  /** For pages that should exist but never rank, like the 404. */
+  noindex?: boolean
+  /** The download the page offers, if there is one. */
+  release?: Release | null
+  /** The code can be read without signing in, so the page may name its license. */
+  openSource?: boolean
+}
+
+const {
+  title = site.title,
+  description = site.description,
+  noindex = false,
+  release = null,
+  openSource = false,
+} = Astro.props
+const origin = Astro.site ?? new URL(`https://${site.domain}`)
+const canonical = new URL(Astro.url.pathname, origin)
+const ogImage = new URL(site.ogImage, origin)
+
+/**
+ * Tells search engines this page is about a Windows program and who makes it.
+ * Only facts the page already states; the download is named only when the
+ * page has one.
+ */
+const application = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: site.name,
+  url: origin.href,
+  description: site.description,
+  applicationCategory: "UtilitiesApplication",
+  operatingSystem: "Windows 10, Windows 11",
+  publisher: { "@type": "Organization", name: site.studio, url: site.studioUrl },
+  ...(openSource && { license: "https://opensource.org/license/mit" }),
+  ...(release && { softwareVersion: release.tag.replace(/^v/, ""), downloadUrl: release.exe }),
+}
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href={mark} type="image/svg+xml" />
+    <meta name="theme-color" content={site.themeColor} />
+    <link rel="sitemap" href="/sitemap.xml" />
+
+    <!-- Preloaded because these two faces paint the headline and the labels
+         above the fold, and swapping them in late shifts both. -->
+    <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={geistPixel} as="font" type="font/woff2" crossorigin />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={site.ogImageAlt} />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={site.ogImageAlt} />
+
+    {!noindex && <script is:inline type="application/ld+json" set:html={JSON.stringify(application)} />}
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

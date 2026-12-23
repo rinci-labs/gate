@@ -1,0 +1,75 @@
+@import "tailwindcss";
+/* Fonts, colours and the shared utilities (pixel-type, brand-in, reveal) come
+   from the brand package, shared with rin.ci. */
+@import "@rinci/brand/tailwind.css";
+
+@theme {
+  /* The page's default faces, mapped onto the package's. */
+  --font-sans: var(--font-brand);
+  --font-mono: var(--font-brand-mono);
+
+  /* All-sharp. Pixels do not have rounded corners. */
+  --radius-none: 0px;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-ink);
+    color-scheme: dark;
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    background-color: var(--color-ink);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: var(--color-signal);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+}
+
+/* The one width every section shares, so their left edges line up. */
+@utility page {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 64rem;
+  padding-inline: 1.25rem;
+
+  @media (width >= 40rem) {
+    padding-inline: 2rem;
+  }
+}
+
+/* A link inside a sentence: underlined so it is found without hovering. */
+@utility inline-link {
+  color: var(--color-paper);
+  text-decoration: underline;
+  text-decoration-color: var(--color-faint);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms;
+
+  &:hover {
+    text-decoration-color: var(--color-signal);
+  }
+}
+
+/* The name of something on screen: a button, a file, a path. */
+@utility ui-name {
+  color: var(--color-paper);
+  font-weight: 500;
+}
