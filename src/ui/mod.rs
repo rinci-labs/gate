@@ -77,6 +77,8 @@ pub enum Hit {
     Deck(Deck),
     /// Hides the deck, or brings it back.
     Panel,
+    /// The wordmark under the list, which replays its entrance for the pointer.
+    Logo,
     CheckOutside,
     Install,
     Dismiss,
@@ -260,6 +262,36 @@ pub struct Scene<'a> {
     pub installed_copy: bool,
     /// Seconds since the app started, for the "working" dots.
     pub time: f32,
+    /// What the wordmark under the list shows in this frame.
+    pub logo: Logo,
+}
+
+/// One frame of the RINCI wordmark, which `@rinci/brand` defines as "clean at rest, resolving
+/// out of pixel blocks on load and on hover".
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Logo {
+    Clean,
+    /// Drawn as blocks `size` of its height wide, of which the share `fill` is there yet. `salt`
+    /// makes each step's choice of blocks its own.
+    Blocks { size: f32, fill: f32, salt: i32 },
+}
+
+impl Logo {
+    /// Block sizes as a fraction of the wordmark's height, coarse to fine; the brand's own steps.
+    const ENTRANCE: [f32; 9] = [0.2, 0.14, 0.1, 0.07, 0.05, 0.035, 0.024, 0.016, 0.01];
+    /// The short version, for the pointer coming to it.
+    const REPLAY: [f32; 3] = [0.07, 0.035, 0.016];
+
+    /// The frame `elapsed` after the logo began to play. The entrance assembles from a third of
+    /// its blocks; a replay shows them all. After the last step the clean wordmark takes over.
+    pub fn at(elapsed: std::time::Duration, replay: bool) -> Self {
+        let steps: &[f32] = if replay { &Self::REPLAY } else { &Self::ENTRANCE };
+        let step = (elapsed.as_millis() / u128::from(tokens::LOGO_STEP_MS)) as usize;
+        match steps.get(step) {
+            Some(&size) => Self::Blocks { size, fill: if replay { 1.0 } else { (0.35 + step as f32 / 3.0 * 0.65).min(1.0) }, salt: step as i32 },
+            None => Self::Clean,
+        }
+    }
 }
 
 /// A part of the window that scrolls: where it is, and how much of its content does not fit.
@@ -292,6 +324,8 @@ pub struct Renderer {
     clips: RefCell<Vec<D2D_RECT_F>>,
     /// While set, nothing is drawn or recorded: a layout pass that only measures.
     measuring: Cell<bool>,
+    /// The last frame showed something still in motion, so another frame is wanted soon.
+    moving: Cell<bool>,
     regions: Cell<[Region; 2]>,
     /// UTF-16 conversion buffer, reused so drawing text does not allocate.
     wide: RefCell<Vec<u16>>,
@@ -453,6 +487,7 @@ impl Renderer {
                 hits: RefCell::new(Vec::new()),
                 clips: RefCell::new(Vec::new()),
                 measuring: Cell::new(false),
+                moving: Cell::new(false),
                 regions: Cell::new([Region::default(); 2]),
                 wide: RefCell::new(Vec::with_capacity(128)),
             })
@@ -516,6 +551,7 @@ impl Renderer {
             self.target.Clear(Some(&INK));
         }
         self.hits.borrow_mut().clear();
+        self.moving.set(false);
         paint(self);
         let lost = unsafe { self.target.EndDraw(None, None) }.is_err_and(|e| e.code() == D2DERR_RECREATE_TARGET);
         if lost && let Some((hwnd, _)) = self.window {
@@ -529,6 +565,12 @@ impl Renderer {
                 (self.window, self.target, self.brush) = (Some((hwnd, window)), target, brush);
             }
         }
+    }
+
+    /// Whether the last frame caught something mid-motion. The window draws again shortly while
+    /// this holds, and not at all once it does not.
+    pub fn moving(&self) -> bool {
+        self.moving.get()
     }
 
     /// The part of the window at a point (DIP), from the last frame.

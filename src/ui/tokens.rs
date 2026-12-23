@@ -7,7 +7,13 @@ pub const WINDOW: (f32, f32) = (880.0, 600.0);
 /// instead of stretching them.
 pub const CONTENT_MAX: f32 = 1000.0;
 /// The widest the list grows when the deck is hidden.
-pub const LIST_MAX: f32 = 640.0;
+pub const LIST_MAX: f32 = 720.0;
+/// Height of the RINCI wordmark under a short list.
+pub const LOGO_H: f32 = 64.0;
+/// The room under the list that the wordmark needs before it is drawn at all.
+pub const LOGO_ROOM: f32 = 240.0;
+/// How long each step of the wordmark's pixel entrance stays, as in `@rinci/brand`.
+pub const LOGO_STEP_MS: u32 = 110;
 pub const WINDOW_MIN: (f32, f32) = (720.0, 480.0);
 
 /// Window edge to content, on all four sides.

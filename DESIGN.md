@@ -70,7 +70,7 @@ set back to Windows. A read happens when a route changes, when the cursor reache
 
 The window opens at 880 × 600 DIP and can be resized down to 720 × 480. Everything keeps 24 DIP
 (`PAD`) to the window's edge. In a larger window the content stops growing at 1000 DIP
-(`CONTENT_MAX`), or 640 (`LIST_MAX`) when the deck is hidden, and stays in the middle: a row
+(`CONTENT_MAX`), or 720 (`LIST_MAX`) when the deck is hidden, and stays in the middle: a row
 stretched across a whole screen puts a name and its button a metre apart.
 
 - **Headline** (top 100 DIP): a status dot and the sentence in the hero size, the window's
@@ -103,6 +103,15 @@ stretched across a whole screen puts a name and its button a metre apart.
     title size, a chart of the last two minutes (download rising from the baseline in the accent,
     upload hanging below it in a quiet fill, both to one scale that is named under the chart),
     then its figures as a two-column list. With nothing connected, one sentence saying so.
+- **The wordmark**: when the list ends 240 DIP (`LOGO_ROOM`) or more above the bottom of its
+  column, as in a maximized window, the RINCI wordmark stands in the middle of that room, 64 DIP
+  tall. It is the pixel logo of `@rinci/brand`, drawn here the way that package draws it: clean
+  and in the text colour at rest; on the way there, nine steps of 110 ms as blocks that get finer
+  (`Logo::ENTRANCE`), the first ones assembling from a third of their blocks, with the blocks
+  that only just arrived in the accent. The same hash decides which blocks, so it resolves here
+  as that package's logo does. It plays when the window opens and, in three steps, when the pointer
+  comes to it. Frames are asked for only while it plays (`Renderer::moving`), and not at all
+  when Windows is set to show no animations.
 - **Message bar** (bottom, only while needed): what is being done right now with three "working"
   dots, or the result of the last action with **Dismiss**. Errors carry a red hairline. While
   something is in progress, nothing else in the window can be started.

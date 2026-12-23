@@ -14,7 +14,7 @@ use windows::core::Interface;
 
 use super::tokens::{CONTENT_MAX, HERO_H, LIST_MAX, PAD, ROW_H, SHEET_W, WINDOW, WINDOW_MIN};
 use super::{
-    AMBER, DIM, Deck, Field, Form, Hit, INK, INK_2, PAPER, Prompt, PromptState, RED, Renderer, SIGNAL, Scene, Sheet, Tone,
+    AMBER, DIM, Deck, Field, Form, Hit, INK, INK_2, Logo, PAPER, Prompt, PromptState, RED, Renderer, SIGNAL, Scene, Sheet, Tone,
     Tunnel, Typeface, target_properties,
 };
 use crate::checks::{Check, Level, Outside, Verdict};
@@ -229,7 +229,7 @@ fn busy_pc() -> Snapshot {
 }
 
 fn scene<'a>(snap: &'a Snapshot, sheet: Option<&'a Sheet>) -> Scene<'a> {
-    Scene { snap, hovered: None, pressed: None, scroll: [0.0; 2], deck: Deck::Security, sheet, installed_copy: false, time: 0.4 }
+    Scene { snap, hovered: None, pressed: None, scroll: [0.0; 2], deck: Deck::Security, sheet, installed_copy: false, time: 0.4, logo: Logo::Clean }
 }
 
 fn warp_form() -> Form {
@@ -302,6 +302,9 @@ fn every_scene_renders() {
         Case("no-panel", &compact, None, WINDOW, 96),
         Case("main-wide", &pc, None, (1536.0, 889.0), 96),
         Case("no-panel-wide", &compact, None, (1536.0, 889.0), 96),
+        Case("logo-step-0", &compact, None, (1536.0, 889.0), 96),
+        Case("logo-step-3", &compact, None, (1536.0, 889.0), 96),
+        Case("logo-step-6", &compact, None, (1536.0, 889.0), 96),
         Case("reading", &empty, None, WINDOW, 96),
         Case("no-vpn", &none, None, WINDOW, 96),
         Case("working", &working, None, WINDOW, 96),
@@ -316,7 +319,12 @@ fn every_scene_renders() {
         let (mut renderer, surface) = offscreen(size, dpi);
         // Every preview is of the Security page except the ones named after the other.
         let deck = if name.starts_with("statistics") { Deck::Statistics } else { Deck::Security };
-        renderer.draw(&Scene { deck, ..scene(snap, sheet) });
+        // The wordmark at rest, except where a step of its entrance is what the picture is of.
+        let logo = match name.strip_prefix("logo-step-").and_then(|step| step.parse::<u64>().ok()) {
+            Some(step) => Logo::at(std::time::Duration::from_millis(step * 110), false),
+            None => Logo::Clean,
+        };
+        renderer.draw(&Scene { deck, logo, ..scene(snap, sheet) });
         unsafe { GdiFlush() }.unwrap();
         surface.save(name);
 
@@ -381,6 +389,50 @@ fn the_deck_ends_with_its_content_and_an_empty_pc_says_so() {
     renderer.draw(&scene(&busy_pc(), None));
     let full = renderer.regions.get()[1];
     assert!(full.area.bottom == WINDOW_MIN.1 - PAD && full.overflow > 0.0);
+}
+
+#[test]
+fn the_wordmark_fills_a_tall_window_and_moves_only_during_its_entrance() {
+    use std::time::Duration;
+    let pc = busy_pc();
+    let (mut renderer, surface) = offscreen((1536.0, 889.0), 96);
+    // How much of the wordmark's box is in the text colour or the accent.
+    let inked = |renderer: &Renderer, surface: &Surface| {
+        let logo = renderer.hit_rect(Hit::Logo).unwrap();
+        let mut count = [0usize; 2];
+        for y in logo.top as usize..logo.bottom as usize {
+            for x in logo.left as usize..logo.right as usize {
+                match surface.pixel(x, y) {
+                    0xF4F5F3 => count[0] += 1,
+                    0x6FBF95 => count[1] += 1,
+                    _ => {}
+                }
+            }
+        }
+        count
+    };
+
+    // The first step of the entrance: a third of the coarse blocks, some in the accent, and
+    // another frame wanted.
+    let first = Logo::at(Duration::ZERO, false);
+    assert_eq!(first, Logo::Blocks { size: 0.2, fill: 0.35, salt: 0 });
+    renderer.draw(&Scene { logo: first, ..scene(&pc, None) });
+    assert!(renderer.moving());
+    let [early, accent] = inked(&renderer, &surface);
+    assert!(early > 0 && accent > 0);
+
+    // At rest it is whole, in the text colour alone, and nothing asks for a frame.
+    assert_eq!(Logo::at(Duration::from_millis(9 * 110), false), Logo::Clean);
+    assert_eq!(Logo::at(Duration::from_millis(3 * 110), true), Logo::Clean);
+    renderer.draw(&scene(&pc, None));
+    assert!(!renderer.moving());
+    let [whole, accent] = inked(&renderer, &surface);
+    assert!(whole > early * 2 && accent == 0);
+
+    // The window as it opens has no room for it.
+    let (mut renderer, _surface) = offscreen(WINDOW, 96);
+    renderer.draw(&Scene { logo: first, ..scene(&pc, None) });
+    assert!(renderer.hit_rect(Hit::Logo).is_none() && !renderer.moving());
 }
 
 #[test]

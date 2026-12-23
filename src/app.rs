@@ -27,7 +27,7 @@ use crate::engine::{Cmd, Engine, Snapshot};
 use crate::shell::install;
 use crate::shell::tray::{self, ProfileChoice, Setting, Toggles, Tray, TrayChoice, TrayItem, WM_TRAY};
 use crate::system::{self, Secret, from_buf};
-use crate::ui::{self, Deck, Form, Hit, ICON_RESOURCE, Renderer, Scene, Sheet, Tunnel, Typeface, tokens};
+use crate::ui::{self, Deck, Form, Hit, ICON_RESOURCE, Logo, Renderer, Scene, Sheet, Tunnel, Typeface, tokens};
 use crate::vpn::{Kind, Profile, warp, wireguard};
 
 /// Posted by the engine's thread after every new snapshot.
@@ -36,6 +36,10 @@ const WM_ENGINE: u32 = WM_APP + 2;
 const TRAY_READ: Duration = Duration::from_secs(5);
 /// Redraws the "working" dots while something is in progress.
 const TIMER_PULSE: usize = 1;
+/// Draws the wordmark's next step while it is making its entrance, and not after.
+const TIMER_FRAME: usize = 2;
+/// The pointer has to have left the wordmark alone this long before it replays, as on the web.
+const LOGO_REST: Duration = Duration::from_millis(1200);
 const PULSE_MS: u32 = 60;
 /// Posted by `Shell_NotifyIcon` for a right-click or the menu key.
 const WM_CONTEXTMENU: u32 = 0x007B;
@@ -193,6 +197,12 @@ struct App {
     sheet: Option<Sheet>,
     installed_copy: bool,
     started: Instant,
+    /// When the wordmark under the list last began to play, and whether as the short replay.
+    logo_at: Instant,
+    logo_replay: bool,
+    /// Windows is set to show no animations, so the wordmark is only ever shown clean.
+    logo_still: bool,
+    animating: bool,
     pulsing: bool,
     /// Whether the "still running in the tray" notice was shown.
     told_about_tray: bool,
@@ -227,6 +237,10 @@ impl App {
             sheet: None,
             installed_copy: install::is_installed_copy(),
             started: Instant::now(),
+            logo_at: Instant::now(),
+            logo_replay: false,
+            logo_still: !system::animations(),
+            animating: false,
             pulsing: false,
             told_about_tray: false,
             show_message: unsafe { RegisterWindowMessageW(install::SHOW_MESSAGE) },
@@ -330,7 +344,7 @@ impl App {
                 }
                 Reply::Done(0)
             }
-            WM_TIMER if wparam.0 == TIMER_PULSE => {
+            WM_TIMER if wparam.0 == TIMER_PULSE || wparam.0 == TIMER_FRAME => {
                 self.invalidate();
                 Reply::Done(0)
             }
@@ -399,6 +413,7 @@ impl App {
                 sheet: self.sheet.as_ref(),
                 installed_copy: self.installed_copy,
                 time: self.started.elapsed().as_secs_f32(),
+                logo: if self.logo_still { Logo::Clean } else { Logo::at(self.logo_at.elapsed(), self.logo_replay) },
             };
             self.renderer.draw(&scene);
             // A list that got shorter, or a window that got taller, may leave the scroll position
@@ -409,6 +424,18 @@ impl App {
                 break;
             }
             self.scroll = clamped;
+        }
+        // Frames are asked for only while something on screen is mid-motion.
+        let moving = self.renderer.moving();
+        if moving != self.animating {
+            self.animating = moving;
+            unsafe {
+                if moving {
+                    SetTimer(Some(self.hwnd), TIMER_FRAME, tokens::LOGO_STEP_MS, None);
+                } else {
+                    let _ = KillTimer(Some(self.hwnd), TIMER_FRAME);
+                }
+            }
         }
     }
 
@@ -426,8 +453,18 @@ impl App {
     fn hover(&mut self, hit: Option<Hit>) {
         if self.hovered != hit {
             self.hovered = hit;
+            // The pointer coming to the wordmark replays it, but not over and over.
+            if hit == Some(Hit::Logo) && !self.animating && self.logo_at.elapsed() > LOGO_REST {
+                self.play_logo(true);
+            }
             self.invalidate();
         }
+    }
+
+    fn play_logo(&mut self, replay: bool) {
+        (self.logo_at, self.logo_replay) = (Instant::now(), replay);
+        // Asked each time, since the setting can change while Gate runs.
+        self.logo_still = !system::animations();
     }
 
     // --- engine --------------------------------------------------------------------------
@@ -485,6 +522,8 @@ impl App {
             if !was {
                 // This also wakes the engine, which waits for nothing but commands while unseen.
                 self.send(Cmd::Refresh);
+                // The wordmark makes its entrance again for whoever opened the window.
+                self.play_logo(false);
             }
         } else if was {
             self.renderer.rest();
@@ -634,7 +673,7 @@ impl App {
             Hit::Install => self.send(Cmd::Install),
             Hit::Dismiss => self.send(Cmd::DismissNotice),
             Hit::Scrim | Hit::Close => self.sheet = None,
-            Hit::Row(_) | Hit::SheetBody => {}
+            Hit::Row(_) | Hit::SheetBody | Hit::Logo => {}
             Hit::Pick => return Reply::Pick,
             Hit::Submit => self.submit(),
             Hit::ConfirmRemove => {

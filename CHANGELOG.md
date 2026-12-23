@@ -3,6 +3,14 @@
 All notable changes to Rinci Gate. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Changed
+
+- A short list in a tall window no longer leaves the rest empty: the RINCI wordmark stands there
+  and resolves out of pixel blocks when the window opens, as the pixel logo of `@rinci/brand` does.
+- With the side panel hidden the list may be 720 wide instead of 640.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

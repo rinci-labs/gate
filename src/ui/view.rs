@@ -5,7 +5,7 @@ use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
 
 use super::tokens::*;
 use super::{
-    AMBER, BLACK, DIM, Deck, FAINT, Field, Form, Hit, ICON_CHECK, ICON_CLOSE, ICON_MORE, ICON_SETTINGS, INK, INK_2, PAPER, Prompt, PromptState,
+    AMBER, BLACK, DIM, Deck, FAINT, Field, Form, Hit, ICON_CHECK, ICON_CLOSE, ICON_MORE, ICON_SETTINGS, INK, INK_2, Logo, PAPER, Prompt, PromptState,
     RED, Renderer, SIGNAL, Scene, Sheet, Style, Tone, WHITE, blend, rect, with_alpha,
 };
 use crate::checks::{Level, Verdict};
@@ -109,6 +109,32 @@ fn facts(t: &Traffic) -> Vec<(&'static str, String)> {
         out.push(("Packet size", format!("up to {} bytes", t.mtu)));
     }
     out
+}
+
+/// The wordmark of `@rinci/brand` (`assets/logo-text.svg`) as the rectangles its one path is
+/// made of, in the file's own units: r, the dot and stem of i, n, c, and the second i.
+const LOGO_SIZE: (f32, f32) = (1277.58, 455.817);
+const LOGO: [[f32; 4]; 12] = [
+    [0.0, 0.0, 101.393, 455.817],
+    [0.0, 0.0, 265.881, 101.393],
+    [313.922, 0.0, 415.315, 101.393],
+    [313.922, 151.827, 415.315, 455.817],
+    [467.417, 151.992, 568.81, 455.817],
+    [467.417, 151.992, 772.756, 253.385],
+    [671.363, 151.992, 772.756, 455.817],
+    [820.746, 151.147, 922.139, 455.817],
+    [820.746, 151.147, 1125.919, 252.54],
+    [820.746, 354.424, 1125.919, 455.817],
+    [1176.187, 0.0, 1277.58, 101.393],
+    [1176.187, 151.827, 1277.58, 455.817],
+];
+
+/// A whole-number hash to [0, 1), the same as `hash` in `@rinci/brand`, so a block that is in at
+/// one step of the entrance there is in here.
+fn grain(x: i32, y: i32, z: i32) -> f32 {
+    let mixed = x.wrapping_mul(374_761_393).wrapping_add(y.wrapping_mul(668_265_263)).wrapping_add(z.wrapping_mul(1_442_695_041));
+    let mixed = (mixed ^ (mixed as u32 >> 13) as i32).wrapping_mul(1_274_126_177);
+    (mixed ^ (mixed as u32 >> 16) as i32) as u32 as f32 / 4_294_967_296.0
 }
 
 /// How many findings want a look, in words and in the colour of the worst. Nothing when none do.
@@ -266,8 +292,57 @@ impl Renderer {
         }
         self.pop_clip();
         // The gap under the last group is not content to scroll to.
-        self.set_region(0, area, y - SECTION_GAP + s.scroll[0]);
+        let end = y - SECTION_GAP + s.scroll[0];
+        self.set_region(0, area, end);
         self.scroll_thumb(0, area.right + GUTTER / 2.0, s.scroll[0]);
+        // A short list in a tall window leaves a field of nothing; the wordmark stands in it.
+        if area.bottom - end >= LOGO_ROOM {
+            self.logo(s, rect(l, end, r, area.bottom));
+        }
+    }
+
+    /// The RINCI wordmark in the middle of `room`, drawn as `@rinci/brand` draws its pixel logo:
+    /// clean and in the text colour at rest, and on the way there as blocks that get finer, a
+    /// few of them flashing in the accent.
+    fn logo(&self, s: &Scene, room: D2D_RECT_F) {
+        let scale = LOGO_H / LOGO_SIZE.1;
+        let (w, h) = ((LOGO_SIZE.0 * scale).round(), LOGO_H);
+        let x0 = ((room.left + room.right - w) / 2.0).round();
+        let y0 = ((room.top + room.bottom - h) / 2.0).round();
+        self.hit(rect(x0, y0, x0 + w, y0 + h), Hit::Logo);
+        let Logo::Blocks { size, fill, salt } = s.logo else {
+            for [left, top, right, bottom] in LOGO {
+                let edge = |at: f32| (at * scale).round();
+                self.fill(rect(x0 + edge(left), y0 + edge(top), x0 + edge(right), y0 + edge(bottom)), PAPER);
+            }
+            return;
+        };
+        self.moving.set(true);
+        let size = (h * size).round().max(2.0);
+        // A hairline between the coarse blocks, so they read as pixels and not as blur.
+        let gap = if size >= 10.0 { (size * 0.08).round().max(1.0) } else { 0.0 };
+        let quarter = size / 4.0;
+        let covered = |x: f32, y: f32| {
+            let (u, v) = (x / scale, y / scale);
+            LOGO.iter().any(|&[left, top, right, bottom]| u >= left && u < right && v >= top && v < bottom)
+        };
+        for row in 0..(h / size).ceil() as i32 {
+            for column in 0..(w / size).ceil() as i32 {
+                let (x, y) = (column as f32 * size, row as f32 * size);
+                // Four samples a block, so the thin strokes survive the coarse steps.
+                let samples = [(quarter, quarter), (3.0 * quarter, quarter), (quarter, 3.0 * quarter), (3.0 * quarter, 3.0 * quarter)];
+                if samples.iter().filter(|&&(dx, dy)| covered(x + dx, y + dy)).count() < 2 {
+                    continue;
+                }
+                let roll = grain(column, row, salt);
+                if roll > fill {
+                    continue;
+                }
+                // The blocks that only just made it in arrive in the accent.
+                let flash = fill < 1.0 && roll > fill - 0.06;
+                self.fill(rect(x0 + x, y0 + y, x0 + x + size - gap, y0 + y + size - gap), if flash { SIGNAL } else { PAPER });
+            }
+        }
     }
 
     fn profile(&self, s: &Scene, area: D2D_RECT_F, index: usize, p: &Profile) {
@@ -881,6 +956,14 @@ mod tests {
         let cases = [(0, "under a minute"), (1, "1 min"), (59, "59 min"), (60, "1 h"), (72, "1 h 12 min"), (1440, "1 d 0 h"), (3000, "2 d 2 h")];
         for (minutes, want) in cases {
             assert_eq!(span(minutes), want);
+        }
+    }
+
+    #[test]
+    fn the_grain_is_the_brands() {
+        // Values printed by `hash` in @rinci/brand (src/core/motion.ts) for the same inputs.
+        for ((x, y, z), want) in [((0, 0, 0), 0.0), ((1, 2, 3), 0.952769), ((7, 3, 8), 0.332619), ((40, 12, 5), 0.168347)] {
+            assert!((grain(x, y, z) - want).abs() < 1e-5, "grain({x}, {y}, {z}) = {}", grain(x, y, z));
         }
     }
 

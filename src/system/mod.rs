@@ -38,7 +38,9 @@ use windows::Win32::UI::Shell::{
     FOLDERID_CommonPrograms, FOLDERID_LocalAppData, FOLDERID_ProgramData, FOLDERID_ProgramFiles, KNOWN_FOLDER_FLAG,
     SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, SHGetKnownFolderPath, ShellExecuteExW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{
+    SPI_GETCLIENTAREAANIMATION, SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+};
 use windows::core::{GUID, HSTRING, PCWSTR, PWSTR, w};
 
 /// Failures carry the text shown to the user.
@@ -202,6 +204,15 @@ pub fn image_path() -> Option<PathBuf> {
     // SAFETY: the buffer is a local and `len` holds its size.
     unsafe { QueryFullProcessImageNameW(GetCurrentProcess(), PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut len) }.ok()?;
     Some(PathBuf::from(OsString::from_wide(&path[..len as usize])))
+}
+
+/// Whether Windows is set to show animations inside windows (Settings > Accessibility > Visual
+/// effects > Animation effects). Assumed on if it cannot be read.
+pub fn animations() -> bool {
+    let mut on = windows::core::BOOL(1);
+    // The setting is read into a BOOL, which is what this action documents.
+    let read = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+    read.is_err() || on.as_bool()
 }
 
 /// Hands the memory this process is not using right now back to Windows. Called when the window
