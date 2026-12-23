@@ -5,7 +5,7 @@
   src/shell/elevated.rs). Common Controls 6 gives the message boxes and menus the current look.
 -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.1.0.0" name="RinciLabs.Gate" type="win32" processorArchitecture="amd64"/>
+  <assemblyIdentity version="0.1.1.0" name="RinciLabs.Gate" type="win32" processorArchitecture="amd64"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

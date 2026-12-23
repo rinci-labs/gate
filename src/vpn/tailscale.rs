@@ -73,13 +73,13 @@ fn state_of(status: &Json, wanted: impl FnOnce() -> Option<bool>) -> State {
         Some("NeedsLogin") => State::Login,
         Some("NeedsMachineAuth") => State::Failed("Waiting for the tailnet admin to approve this device".into()),
         Some("InUseOtherUser") => State::Failed("In use by another Windows account".into()),
+        // No state yet: Tailscale's service has not finished starting, which it also says while
+        // it is switched off and something keeps it from its servers. Switched off is off,
+        // whatever else is wrong; only one that is meant to be on is connecting, or failing.
+        _ if wanted() == Some(false) => State::Off,
         _ if health.iter().any(|h| h.contains("forbidden by its access permissions")) => {
             State::Failed("A firewall blocks the connection to Tailscale's servers".into())
         }
-        // No state yet: Tailscale's service has not finished starting, which it also says while
-        // it is switched off and something keeps it from its servers. Switched off is off; only
-        // one that is meant to be on is "connecting".
-        _ if wanted() == Some(false) => State::Off,
         // Tailscale's own word for "not up yet" is not a failure.
         _ => match health.into_iter().next() {
             Some(first) if !first.contains("is starting") => State::Failed(first),
@@ -107,8 +107,11 @@ pub fn connect(exe: &Path, accounts: &[Account], id: &str) -> Res<()> {
     if !accounts.iter().any(|a| a.id == id && a.selected) {
         run(exe, &["switch", argument(id)?], ACTION)?.into_result()?;
     }
-    // Without a limit of its own, `up` waits forever for the control server.
-    run(exe, &["up", "--timeout=20s"], ACTION)?.into_result().map(drop)
+    // A bare `up` and nothing else: with any flag at all, even one that sets no preference,
+    // Tailscale refuses unless every setting that differs from its default is named again (an
+    // exit node, advertised routes). It waits for the control server as long as it is let, so
+    // the limit is the one this call runs under.
+    run(exe, &["up"], ACTION)?.into_result().map(drop)
 }
 
 pub fn disconnect(exe: &Path) -> Res<()> {
@@ -149,6 +152,10 @@ mod tests {
     fn switched_off_is_off_even_while_tailscale_says_it_is_starting() {
         let starting = json::parse(r#"{"BackendState":"NoState","Health":["Tailscale is starting. Please wait."]}"#).unwrap();
         assert_eq!(state_of(&starting, || Some(false)), State::Off);
+        // Off stays off when the reason it could not start anyway is known.
+        let blocked = json::parse(r#"{"BackendState":"NoState","Health":["connectex: forbidden by its access permissions."]}"#).unwrap();
+        assert_eq!(state_of(&blocked, || Some(false)), State::Off);
+        assert!(matches!(state_of(&blocked, || None), State::Failed(_)));
         assert_eq!(state_of(&starting, || Some(true)), State::Busy);
         // With no answer, it stays what Tailscale itself reported.
         assert_eq!(state_of(&starting, || None), State::Busy);

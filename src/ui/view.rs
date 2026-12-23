@@ -247,15 +247,21 @@ impl Renderer {
         let second = top + LINE_HERO + 4.0;
         // Hiding the deck never hides a warning: what wants a look is said on the same line, in
         // its colour, and a click on it brings the deck back.
-        let mut x = text_left;
+        let mut line_right = r;
         if let Some((tone, summary)) = findings(s.snap).filter(|_| !s.snap.settings.panel) {
             line += if line.is_empty() { "" } else { "  ·  " };
-            x += self.text_width(&line, &self.fonts.body).ceil();
-            let area = rect(x, second, (x + self.text_width(&summary, &self.fonts.body).ceil() + 2.0).min(r), second + LINE_BODY);
+            // The warning has its room first; a long route gives way to it, not the other way.
+            let width = self.text_width(&summary, &self.fonts.body).ceil() + 2.0;
+            let x = text_left + self.text_width(&line, &self.fonts.body).ceil().min((r - text_left - width).max(0.0));
+            let area = rect(x, second, x + width, second + LINE_BODY);
             self.text(&summary, &self.fonts.body, area, if s.hovered == Some(Hit::Panel) { PAPER } else { tone });
-            self.hit(rect(area.left - 4.0, area.top - 4.0, area.right + 4.0, area.bottom + 4.0), Hit::Panel);
+            // Like everything else that changes something, not while an action is in progress.
+            if idle {
+                self.hit(rect(area.left - 4.0, area.top - 4.0, area.right + 4.0, area.bottom + 4.0), Hit::Panel);
+            }
+            line_right = x;
         }
-        self.text(&line, &self.fonts.body, rect(text_left, second, r, second + LINE_BODY), DIM);
+        self.text(&line, &self.fonts.body, rect(text_left, second, line_right, second + LINE_BODY), DIM);
     }
 
     // --- profiles --------------------------------------------------------------------------
@@ -413,7 +419,8 @@ impl Renderer {
             x += width + INSET;
         }
         let (side, cy) = (CONTROL_H, y + LINE_LABEL / 2.0);
-        self.icon_button(s, rect(area.right - TIGHT - side, cy - side / 2.0, area.right - TIGHT, cy + side / 2.0), ICON_CLOSE, Hit::Panel, true);
+        let idle = s.snap.busy.is_none();
+        self.icon_button(s, rect(area.right - TIGHT - side, cy - side / 2.0, area.right - TIGHT, cy + side / 2.0), ICON_CLOSE, Hit::Panel, idle);
         let y = y + LINE_LABEL + TIGHT + 2.0;
         match s.deck {
             Deck::Security => self.security_page(s, area, y, scroll),

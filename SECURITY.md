@@ -18,7 +18,9 @@ Gate connects and disconnects VPNs that are already installed. To do that it:
   when Gate closes;
 - if you turn on "Start Gate when I sign in to Windows", adds one value under your account's
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` that names the installed `gate.exe`. Only
-  the installed copy can be registered, and uninstalling removes it;
+  the installed copy can be registered, and uninstalling removes it for the account that
+  uninstalls. Turning it on in Gate also clears Windows' own "disabled" note for the entry
+  (`Explorer\StartupApproved\Run`), since that is what turning it on means;
 - for six fixed steps, starts a copy of itself as administrator.
 
 It holds no VPN credentials. WARP, Tailscale, and Windows keep their own; WireGuard configs are

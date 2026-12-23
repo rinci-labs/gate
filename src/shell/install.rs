@@ -11,7 +11,8 @@ use std::time::Duration;
 use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, HWND, LPARAM, WAIT_TIMEOUT, WPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IPersistFile};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_BINARY,
+    RRF_RT_REG_SZ,
     RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW, RegSetValueExW,
 };
 use windows::Win32::System::Threading::{
@@ -42,6 +43,7 @@ const UNINSTALL_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Uni
 /// Where Windows keeps what it starts when this account signs in.
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const RUN_VALUE: PCWSTR = w!("Rinci Gate");
+const APPROVED_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run");
 /// How Windows starts Gate at sign-in: straight to the tray, if Gate is set to stay there.
 pub const STARTUP_FLAG: &str = "--startup";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -77,6 +79,18 @@ fn startup_command() -> String {
     format!("\"{}\" {STARTUP_FLAG}", exe().display())
 }
 
+/// Whether Task Manager or Settings switched the entry off. They leave the `Run` value where it
+/// is and note their verdict here, as a value of the same name whose first byte is odd.
+fn switched_off_in_windows() -> bool {
+    let mut verdict = [0u8; 16];
+    let mut bytes = verdict.len() as u32;
+    // SAFETY: the buffer is a local and `bytes` holds its size.
+    let read = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, APPROVED_KEY, RUN_VALUE, RRF_RT_REG_BINARY, None, Some(verdict.as_mut_ptr().cast()), Some(&mut bytes))
+    };
+    read.is_ok() && bytes > 0 && verdict[0] & 1 == 1
+}
+
 /// Whether Windows starts the installed Gate when this account signs in. Read from Windows each
 /// time, since Task Manager and Settings can turn the entry off behind Gate's back.
 pub fn autostart() -> bool {
@@ -85,7 +99,7 @@ pub fn autostart() -> bool {
     // SAFETY: the buffer is a local and `bytes` holds its size.
     let read =
         unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE, RRF_RT_REG_SZ, None, Some(command.as_mut_ptr().cast()), Some(&mut bytes)) };
-    read.is_ok() && from_buf(&command).eq_ignore_ascii_case(&startup_command())
+    read.is_ok() && from_buf(&command).eq_ignore_ascii_case(&startup_command()) && !switched_off_in_windows()
 }
 
 /// Adds or removes Gate from what Windows starts at sign-in. Only ever the installed copy: one
@@ -102,6 +116,9 @@ pub fn set_autostart(on: bool) -> Res<()> {
             false => RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE),
         }
     };
+    // Either way Windows' own note about the entry goes: turned on here, it must not stay
+    // switched off there, and turned off, nothing of it is left behind.
+    let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, APPROVED_KEY, RUN_VALUE) };
     // Turning off what was never on is not a failure.
     if changed.is_ok() || (!on && changed == ERROR_FILE_NOT_FOUND) { Ok(()) } else { changed.ok().map_err(text) }
 }

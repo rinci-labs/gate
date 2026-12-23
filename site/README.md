@@ -72,5 +72,11 @@ a preview address.
 | Build output directory | `dist` |
 | Custom domain | `gate.rin.ci` |
 
-To publish without a push, for example after a release: Cloudflare dashboard, Workers & Pages,
-`rinci-gate`, Deployments, and retry the latest production deployment.
+A release is not a push to `main`, so the release workflow asks Cloudflare for a build itself,
+through the project's deploy hook `release`. Its address is the repository secret
+`PAGES_DEPLOY_HOOK`; whoever has it can start a build and nothing more. To publish by hand
+instead: Cloudflare dashboard, Workers & Pages, `rinci-gate`, Deployments, and retry the latest
+production deployment.
+
+`public/_headers` keeps the page out of other sites' frames. The page offers a program to
+download, and a framed page is one where a click can be steered.

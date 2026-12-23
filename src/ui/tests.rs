@@ -503,7 +503,7 @@ fn nothing_can_be_started_while_something_is_in_progress() {
     let working = Snapshot { busy: Some("Connecting".into()), ..busy_pc() };
     let (mut renderer, _surface) = offscreen(WINDOW, 96);
     renderer.draw(&scene(&working, None));
-    for hit in [Hit::Toggle(0), Hit::More(0), Hit::DisconnectAll, Hit::CheckOutside, Hit::Install, Hit::Dismiss] {
+    for hit in [Hit::Toggle(0), Hit::More(0), Hit::DisconnectAll, Hit::Panel, Hit::CheckOutside, Hit::Install, Hit::Dismiss] {
         assert_eq!(renderer.hit_rect(hit), None, "{hit:?}");
     }
 }

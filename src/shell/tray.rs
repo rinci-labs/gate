@@ -27,6 +27,8 @@ const ID_PROFILE: usize = 100;
 
 pub struct Tray {
     data: NOTIFYICONDATAW,
+    /// Whether Explorer took the icon. It cannot while the taskbar is not there yet.
+    shown: bool,
 }
 
 /// Copies `text` into a fixed field of the tray structure, cut to fit.
@@ -50,14 +52,19 @@ impl Tray {
             ..Default::default()
         };
         put(&mut data.szTip, "Rinci Gate");
-        let tray = Self { data };
+        let mut tray = Self { data, shown: false };
         tray.add();
         tray
     }
 
-    /// Called again when Explorer restarts, since the tray icon disappears with it.
-    pub fn add(&self) {
-        let _ = unsafe { Shell_NotifyIconW(NIM_ADD, &self.data) };
+    /// Called again when Explorer restarts, since the tray icon disappears with it, and until
+    /// Explorer has taken the icon at all.
+    pub fn add(&mut self) {
+        self.shown = unsafe { Shell_NotifyIconW(NIM_ADD, &self.data) }.as_bool();
+    }
+
+    pub fn shown(&self) -> bool {
+        self.shown
     }
 
     /// The text shown when the cursor rests on the icon.
@@ -80,6 +87,8 @@ impl Tray {
         self.data.dwInfoFlags = NIIF_INFO;
         self.data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_INFO;
         let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &self.data) };
+        // Said once: an icon added again after Explorer restarts must not say it again.
+        self.data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     }
 }
 

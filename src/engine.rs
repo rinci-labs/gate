@@ -39,6 +39,8 @@ const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 /// drawn on every frame, and nothing bounds them but this.
 const NAME_MAX: usize = 96;
 const REASON_MAX: usize = 240;
+/// Longest message the bar at the bottom of the window is given.
+const NOTICE_MAX: usize = 400;
 /// An ID longer than this is not one any of the VPN apps hands out; the profile is left out.
 const ID_MAX: usize = 256;
 
@@ -141,9 +143,11 @@ impl Meter {
     }
 
     fn sample(&mut self, now: Instant, (down, up): (u64, u64)) {
-        // Counters that went backwards belong to a new adapter under the old number: start over.
+        // Counters that went backwards belong to a new adapter under the old number: start
+        // counting over. What was read of the adapter itself still stands until the next read.
         if down < self.last.1 || up < self.last.2 {
-            *self = Self::start(std::mem::take(&mut self.key), self.luid, now, (down, up));
+            let (address, dns, mtu) = (std::mem::take(&mut self.address), std::mem::take(&mut self.dns), self.mtu);
+            *self = Self { address, dns, mtu, ..Self::start(std::mem::take(&mut self.key), self.luid, now, (down, up)) };
             return;
         }
         let seconds = now.duration_since(self.last.0).as_secs_f64();
@@ -374,16 +378,28 @@ impl Worker {
     }
 
     fn handle(&mut self, cmd: Cmd) {
-        // A plain refresh, as the window asks for when it comes back, keeps the last message up.
-        let keeps_notice = matches!(cmd, Cmd::Refresh | Cmd::NetworkChanged);
+        // One of Gate's own settings changes nothing about the VPNs: it is saved and shown at
+        // once, without asking every VPN app for its state again.
+        let setting = matches!(cmd, Cmd::Exclusive(_) | Cmd::Tray(_) | Cmd::Panel(_) | Cmd::Autostart(_));
+        let reads = !setting && !matches!(cmd, Cmd::DismissNotice);
+        // A plain refresh, as the window asks for when it comes back, keeps the last message up,
+        // and so does a setting.
+        let keeps_notice = setting || matches!(cmd, Cmd::Refresh | Cmd::NetworkChanged);
         let result = self.run(cmd);
-        self.refresh(true);
+        if reads {
+            self.refresh(true);
+        }
         self.state.busy = None;
+        // What a VPN app printed may be any length; the window shows a sentence or two of it.
+        let notice = |mut text: String, error| {
+            clip(&mut text, NOTICE_MAX);
+            Some(Notice { text, error })
+        };
         match result {
             Ok(None) if keeps_notice => {}
             Ok(None) => self.state.notice = None,
-            Ok(Some(text)) => self.state.notice = Some(Notice { text, error: false }),
-            Err(text) => self.state.notice = Some(Notice { text, error: true }),
+            Ok(Some(text)) => self.state.notice = notice(text, false),
+            Err(text) => self.state.notice = notice(text, true),
         }
         self.publish();
     }
@@ -491,7 +507,12 @@ impl Worker {
         let clients = [&self.warp, &self.wireguard, &self.tailscale];
         self.state.checks = checks::all(&net, &self.state.profiles, &clients);
         self.state.verdict = checks::verdict(&net, &self.state.profiles);
-        self.state.via = net.v4().map(|a| a.name.clone());
+        let via = net.v4().map(|a| a.name.clone());
+        // The address seen from outside was seen over the route of that moment.
+        if via != self.state.via {
+            self.state.outside = None;
+        }
+        self.state.via = via;
         self.state.installed = Kind::ALL
             .into_iter()
             .filter(|kind| match kind {
@@ -575,6 +596,8 @@ impl Worker {
                 clip(why, REASON_MAX);
             }
         }
+        // Statistics are matched to profiles by position, so they follow every new list.
+        self.show_traffic(Instant::now());
 
         let known = &mut self.state.settings.tunnels;
         let before = known.len();

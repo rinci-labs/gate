@@ -153,9 +153,9 @@ a timer, keeps no picture of its window, and hands its memory back to Windows; i
 a route changes, when the cursor reaches its tray icon, and when the window comes back.
 
 Measured on one Windows 11 PC with two VPNs connected: a 0.9 MB exe; a full read of every VPN in
-about 0.3 seconds; with the window open on the Statistics page and traffic flowing, about 0.4
-seconds of CPU per minute and 20 MB of private memory; in the tray, no CPU time over a minute and
-a working set under 5 MB.
+about 0.3 seconds; with the window open, about half a second of CPU per minute and 20 to 35 MB of
+private memory, more for a larger window; in the tray, no CPU time over half a minute and a
+working set under 5 MB.
 
 ## License
 

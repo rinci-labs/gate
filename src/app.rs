@@ -28,7 +28,7 @@ use crate::shell::install;
 use crate::shell::tray::{self, ProfileChoice, Setting, Toggles, Tray, TrayChoice, TrayItem, WM_TRAY};
 use crate::system::{self, Secret, from_buf};
 use crate::ui::{self, Deck, Form, Hit, ICON_RESOURCE, Logo, Renderer, Scene, Sheet, Tunnel, Typeface, tokens};
-use crate::vpn::{Kind, Profile, warp, wireguard};
+use crate::vpn::{Kind, warp, wireguard};
 
 /// Posted by the engine's thread after every new snapshot.
 const WM_ENGINE: u32 = WM_APP + 2;
@@ -38,6 +38,11 @@ const TRAY_READ: Duration = Duration::from_secs(5);
 const TIMER_PULSE: usize = 1;
 /// Draws the wordmark's next step while it is making its entrance, and not after.
 const TIMER_FRAME: usize = 2;
+/// Asks Explorer again to take the tray icon, while it has not.
+const TIMER_TRAY: usize = 3;
+const TRAY_RETRY_MS: u32 = 3000;
+/// After this many tries without an icon, the window opens instead.
+const TRAY_TRIES: u32 = 10;
 /// The pointer has to have left the wordmark alone this long before it replays, as on the web.
 const LOGO_REST: Duration = Duration::from_millis(1200);
 const PULSE_MS: u32 = 60;
@@ -100,6 +105,7 @@ pub fn run(startup: bool) -> Result<()> {
         let tray_icon = LoadImageW(Some(instance.into()), ICON_RESOURCE, IMAGE_ICON, small.0, small.1, LR_DEFAULTCOLOR)
             .map_or(icon, |handle| HICON(handle.0));
         let mut app = App::new(hwnd, tray_icon)?;
+        app.watch_tray();
         let in_tray = startup && app.tray.is_some();
         if in_tray {
             app.seen(false);
@@ -155,7 +161,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         Reply::SettingsMenu => {
             if let Some(now) = with_app(|app| app.toggles()) {
                 let choice = tray::settings_menu(hwnd, now);
-                with_app(|app| app.on_setting(choice));
+                with_app(|app| app.on_setting(choice, now));
             }
             return LRESULT(0);
         }
@@ -203,6 +209,8 @@ struct App {
     /// Windows is set to show no animations, so the wordmark is only ever shown clean.
     logo_still: bool,
     animating: bool,
+    /// How often Explorer has been asked again for the tray icon.
+    tray_tries: u32,
     pulsing: bool,
     /// Whether the "still running in the tray" notice was shown.
     told_about_tray: bool,
@@ -241,6 +249,7 @@ impl App {
             logo_replay: false,
             logo_still: !system::animations(),
             animating: false,
+            tray_tries: 0,
             pulsing: false,
             told_about_tray: false,
             show_message: unsafe { RegisterWindowMessageW(install::SHOW_MESSAGE) },
@@ -275,6 +284,12 @@ impl App {
                 let to = unsafe { &*(lparam.0 as *const RECT) };
                 let flags = SWP_NOZORDER | SWP_NOACTIVATE;
                 let _ = unsafe { SetWindowPos(self.hwnd, None, to.left, to.top, to.right - to.left, to.bottom - to.top, flags) };
+                // The WM_SIZE this sends arrives while the state is borrowed and is not handled,
+                // so the picture is fitted to the new size here. Left as it was, it would be
+                // stretched over the window and clicks would land beside what is drawn.
+                if self.engine.visible.load(Ordering::Relaxed) {
+                    self.fit();
+                }
                 Reply::Done(0)
             }
             WM_GETMINMAXINFO if lparam.0 != 0 => {
@@ -348,6 +363,10 @@ impl App {
                 self.invalidate();
                 Reply::Done(0)
             }
+            WM_TIMER if wparam.0 == TIMER_TRAY => {
+                self.retry_tray();
+                Reply::Done(0)
+            }
             WM_ENGINE => {
                 self.on_snapshot();
                 Reply::Done(0)
@@ -387,7 +406,7 @@ impl App {
                 Reply::Done(0)
             }
             _ if msg == self.taskbar_created => {
-                if let Some(tray) = &self.tray {
+                if let Some(tray) = &mut self.tray {
                     tray.add();
                 }
                 Reply::Done(0)
@@ -476,21 +495,22 @@ impl App {
             self.quit();
             return;
         }
-        let working = self.snap.busy.is_some();
-        if working != self.pulsing {
-            self.pulsing = working;
-            unsafe {
-                if working {
-                    SetTimer(Some(self.hwnd), TIMER_PULSE, PULSE_MS, None);
-                } else {
-                    let _ = KillTimer(Some(self.hwnd), TIMER_PULSE);
-                }
-            }
-        }
+        self.pulse();
         // The tray icon follows its setting at once, in both directions.
         match (self.snap.settings.tray, self.tray.is_some()) {
-            (true, false) => self.tray = Some(Tray::new(self.hwnd, self.tray_icon)),
-            (false, true) => self.tray = None,
+            (true, false) => {
+                self.tray = Some(Tray::new(self.hwnd, self.tray_icon));
+                self.watch_tray();
+            }
+            (false, true) => {
+                self.tray = None;
+                // Closed to the tray a moment before the tray was switched off: with the icon
+                // gone there would be no way back to a window nobody can see.
+                if !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
+                    self.quit();
+                    return;
+                }
+            }
             _ => {}
         }
         if self.snap.ready
@@ -510,15 +530,63 @@ impl App {
         let _ = unsafe { ValidateRect(Some(self.hwnd), None) };
     }
 
+    /// The "working" dots move only while something is in progress and someone can see them.
+    fn pulse(&mut self) {
+        let working = self.snap.busy.is_some() && self.engine.visible.load(Ordering::Relaxed);
+        if working != self.pulsing {
+            self.pulsing = working;
+            unsafe {
+                if working {
+                    SetTimer(Some(self.hwnd), TIMER_PULSE, PULSE_MS, None);
+                } else {
+                    let _ = KillTimer(Some(self.hwnd), TIMER_PULSE);
+                }
+            }
+        }
+    }
+
+    /// Explorer takes no icon while its taskbar is not there, as can happen right at sign-in.
+    /// Until it has, Gate asks again, and after a while opens its window instead: it must never
+    /// run with neither a window nor an icon.
+    fn watch_tray(&mut self) {
+        if self.tray.as_ref().is_some_and(|tray| !tray.shown()) {
+            self.tray_tries = 0;
+            unsafe { SetTimer(Some(self.hwnd), TIMER_TRAY, TRAY_RETRY_MS, None) };
+        }
+    }
+
+    fn retry_tray(&mut self) {
+        let shown = match &mut self.tray {
+            Some(tray) => {
+                tray.add();
+                tray.shown()
+            }
+            None => true,
+        };
+        self.tray_tries += 1;
+        if shown || self.tray_tries >= TRAY_TRIES {
+            let _ = unsafe { KillTimer(Some(self.hwnd), TIMER_TRAY) };
+            if !shown && !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
+                self.show();
+            }
+        }
+    }
+
+    /// Makes the picture as large as the window is now, and draws it.
+    fn fit(&mut self) {
+        let mut client = RECT::default();
+        let _ = unsafe { GetClientRect(self.hwnd, &mut client) };
+        self.renderer.resize(client.right as u32, client.bottom as u32);
+        self.invalidate();
+    }
+
     /// Tells the engine whether anyone can see the window. Unseen, Gate reads nothing on its own
     /// and keeps no picture of the window; seen again, it catches up at once.
     fn seen(&mut self, seen: bool) {
         let was = self.engine.visible.swap(seen, Ordering::Relaxed);
+        self.pulse();
         if seen {
-            let mut client = RECT::default();
-            let _ = unsafe { GetClientRect(self.hwnd, &mut client) };
-            self.renderer.resize(client.right as u32, client.bottom as u32);
-            self.invalidate();
+            self.fit();
             if !was {
                 // This also wakes the engine, which waits for nothing but commands while unseen.
                 self.send(Cmd::Refresh);
@@ -526,6 +594,10 @@ impl App {
                 self.play_logo(false);
             }
         } else if was {
+            // No frame is drawn while unseen, so nothing would stop this timer either.
+            if std::mem::take(&mut self.animating) {
+                let _ = unsafe { KillTimer(Some(self.hwnd), TIMER_FRAME) };
+            }
             self.renderer.rest();
             system::release_memory();
         }
@@ -615,9 +687,9 @@ impl App {
         }
     }
 
-    /// Flips the chosen setting from what it is now, which may not be what the menu showed.
-    fn on_setting(&mut self, choice: Option<Setting>) {
-        let now = self.toggles();
+    /// Sets the chosen setting to the opposite of what the menu showed (`now`), which is what
+    /// the click meant even if the setting has changed since the menu opened.
+    fn on_setting(&mut self, choice: Option<Setting>, now: Toggles) {
         match choice {
             Some(Setting::Exclusive) => self.send(Cmd::Exclusive(!now.exclusive)),
             Some(Setting::Tray) => self.send(Cmd::Tray(!now.tray)),
@@ -632,20 +704,23 @@ impl App {
         self.send(Cmd::Panel(shown));
     }
 
-    /// The tray menu's entries, the key of the profile behind each, and whether they can be used.
-    fn tray_items(&self) -> (Vec<TrayItem>, Vec<String>, bool) {
+    /// The tray menu's entries, the key of the profile behind each with whether it was shown as
+    /// on, and whether they can be used.
+    fn tray_items(&self) -> (Vec<TrayItem>, Vec<(String, bool)>, bool) {
         let items = self.snap.profiles.iter().map(|p| TrayItem { label: format!("{}  ·  {}", p.kind.label(), p.name), on: p.active() });
-        (items.collect(), self.snap.profiles.iter().map(Profile::key).collect(), self.snap.busy.is_none())
+        (items.collect(), self.snap.profiles.iter().map(|p| (p.key(), p.active())).collect(), self.snap.busy.is_none())
     }
 
-    fn on_tray_menu(&mut self, choice: Option<TrayChoice>, keys: &[String]) {
+    fn on_tray_menu(&mut self, choice: Option<TrayChoice>, shown: &[(String, bool)]) {
         match choice {
             Some(TrayChoice::Open) => self.show(),
             Some(TrayChoice::Quit) => self.quit(),
             Some(TrayChoice::DisconnectAll) => self.send(Cmd::DisconnectAll),
+            // A state read while the menu was open must not turn the click around: a profile
+            // shown with a tick is disconnected, one shown without is connected.
             Some(TrayChoice::Toggle(index)) => {
-                if let Some(at) = keys.get(index).and_then(|key| self.position(key)) {
-                    self.toggle(at);
+                if let Some((key, on)) = shown.get(index).filter(|(key, _)| self.position(key).is_some()) {
+                    self.send(if *on { Cmd::Disconnect(key.clone()) } else { Cmd::Connect(key.clone()) });
                 }
             }
             None => {}

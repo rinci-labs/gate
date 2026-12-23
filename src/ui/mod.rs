@@ -563,6 +563,8 @@ impl Renderer {
             });
             if let Ok((window, target, brush)) = rebuilt {
                 (self.window, self.target, self.brush) = (Some((hwnd, window)), target, brush);
+                // Nothing reached the screen in this frame, so the next one is asked for.
+                self.moving.set(true);
             }
         }
     }

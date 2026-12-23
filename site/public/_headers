@@ -1,0 +1,7 @@
+# The page offers a program to download, so it must not be shown inside another site's frame,
+# where a click on "Download" could be steered. Cloudflare Pages reads this file.
+/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+  Cross-Origin-Opener-Policy: same-origin
