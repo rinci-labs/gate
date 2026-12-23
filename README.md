@@ -96,7 +96,10 @@ In short:
 - Open source. The only dependencies are Microsoft's official
   [windows-rs](https://github.com/microsoft/windows-rs) crates.
 - Releases are built by GitHub Actions from this repository
-  (`.github/workflows/release.yml`). Verify a download with `SHA256SUMS.txt` on the release page.
+  (`.github/workflows/release.yml`). Verify a download with `SHA256SUMS.txt` on the release page,
+  or with `gh attestation verify gate.exe -R rinci-labs/gate`, which checks that the file was
+  built by that workflow from this code. From v0.1.2 on a release is immutable: once published,
+  its files cannot be replaced and its tag cannot be moved.
 
 ## Privacy
 

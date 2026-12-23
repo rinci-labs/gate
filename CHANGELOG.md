@@ -3,6 +3,16 @@
 All notable changes to Rinci Gate. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.2] - 2026-12-23
+
+No change to the app itself.
+
+### Security
+
+- Releases are immutable from this one on: once published, a release's files cannot be added to,
+  replaced, or removed, and its tag cannot be moved. The release workflow publishes as a draft
+  first for that reason, and this release is its first run.
+
 ## [0.1.1] - 2026-12-23
 
 ### Changed
