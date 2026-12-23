@@ -77,7 +77,13 @@ jobs:
 
           - The SHA-256 of each file is in ``SHA256SUMS.txt``.$attestation
           "@
-          gh release create $env:GITHUB_REF_NAME dist/* --title "Rinci Gate $env:GITHUB_REF_NAME" --notes $notes --verify-tag
+          # The repository's releases are immutable: once one is published, its files cannot be
+          # added to, replaced, or removed. So it is made as a draft, given every file, and
+          # published last, as GitHub's guide for immutable releases says to.
+          gh release create $env:GITHUB_REF_NAME dist/* --draft --title "Rinci Gate $env:GITHUB_REF_NAME" --notes $notes --verify-tag
+          if ($LASTEXITCODE -ne 0) { throw "The draft release could not be created" }
+          gh release edit $env:GITHUB_REF_NAME --draft=false
+          if ($LASTEXITCODE -ne 0) { throw "The release could not be published" }
       # The install page finds out about a release only when it is built again
       # (site/src/lib/release.ts), and a tag is not a push to main. So Cloudflare Pages is asked
       # for a build through a deploy hook. Its address is a secret because whoever has it can
